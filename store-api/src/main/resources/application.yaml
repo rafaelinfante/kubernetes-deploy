@@ -1,0 +1,54 @@
+spring:
+  application:
+    name: store-api
+  lifecycle:
+    # Give in-flight requests time to drain before the context closes (paired with the pod's
+    # terminationGracePeriodSeconds and preStop hook in the chart).
+    timeout-per-shutdown-phase: 25s
+
+server:
+  port: 8080
+  shutdown: graceful
+
+store:
+  greeting: ${STORE_GREETING:Hello from store-api}
+  region: ${STORE_REGION:local}
+  api-token: ${STORE_API_TOKEN:unset}
+  features:
+    reports-enabled: ${STORE_FEATURES_REPORTS_ENABLED:true}
+
+management:
+  # Actuator lives on its own port so probes and Prometheus scraping never ride the public ingress.
+  server:
+    port: 8081
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus,metrics
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      # Probes only need the status; don't expose the component/dependency breakdown unauthenticated.
+      show-details: when-authorized
+      group:
+        liveness:
+          include: livenessState
+        readiness:
+          include: readinessState
+  health:
+    livenessstate:
+      enabled: true
+    readinessstate:
+      enabled: true
+  prometheus:
+    metrics:
+      export:
+        enabled: true
+  info:
+    build:
+      enabled: true
+
+logging:
+  level:
+    root: INFO

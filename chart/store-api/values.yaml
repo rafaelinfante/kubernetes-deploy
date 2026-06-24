@@ -1,0 +1,143 @@
+# Default values for store-api. Production-leaning; per-environment overrides live in
+# values-dev.yaml and values-prod.yaml. Every value is overridable with --set or -f.
+
+# Baseline replicas. Ignored when autoscaling.enabled is true (the HPA owns the replica count).
+replicaCount: 2
+
+image:
+  repository: store-api
+  # Image tag. Empty string falls back to the chart's appVersion; CI overrides it with the built tag.
+  tag: ""
+  pullPolicy: IfNotPresent
+
+imagePullSecrets: []
+nameOverride: ""
+fullnameOverride: ""
+
+serviceAccount:
+  create: true
+  name: ""
+  annotations: {}
+
+# Container ports. http carries application traffic; management carries actuator (probes +
+# Prometheus) and is deliberately never routed through the Ingress.
+ports:
+  http: 8080
+  management: 8081
+
+service:
+  type: ClusterIP
+  port: 80
+
+ingress:
+  enabled: true
+  className: nginx
+  # *.localtest.me always resolves to 127.0.0.1, so this works against a local kind cluster with
+  # no /etc/hosts editing.
+  host: store-api.localtest.me
+  path: /
+  pathType: Prefix
+  annotations: {}
+  tls: []
+
+# Non-sensitive config, rendered into a ConfigMap and injected as STORE_* env vars.
+config:
+  greeting: "Hello from store-api on Kubernetes"
+  region: "local"
+  reportsEnabled: true
+
+# Sensitive config. By default the chart creates a Secret; in real environments set existingSecret
+# to a Secret managed out-of-band (sealed-secrets, external-secrets, vault) and leave create false.
+secret:
+  create: true
+  existingSecret: ""
+  apiToken: "local-dev-token"
+
+resources:
+  requests:
+    # CPU request is the denominator for CPU-based autoscaling — required, not optional.
+    cpu: 100m
+    memory: 256Mi
+  limits:
+    # No CPU limit on purpose: avoids CFS throttling on a latency-sensitive JVM. Memory limit equals
+    # the request so the pod gets a stable (Guaranteed-on-memory) QoS and predictable scheduling.
+    memory: 256Mi
+
+autoscaling:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 6
+  targetCPUUtilizationPercentage: 70
+  # targetMemoryUtilizationPercentage: 80
+
+# Pod-level security context.
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 1001
+  runAsGroup: 1001
+  fsGroup: 1001
+  seccompProfile:
+    type: RuntimeDefault
+
+# Container-level security context.
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop:
+      - ALL
+
+# Health probes, all targeting the management port. Liveness must not depend on external systems
+# (a dependency blip should not restart the pod); readiness may.
+probes:
+  liveness:
+    path: /actuator/health/liveness
+    periodSeconds: 10
+    failureThreshold: 3
+  readiness:
+    path: /actuator/health/readiness
+    periodSeconds: 10
+    failureThreshold: 3
+  # Startup probe shields a slow cold JVM from the liveness probe until it is up.
+  startup:
+    path: /actuator/health/liveness
+    periodSeconds: 5
+    failureThreshold: 30
+
+# Keep serving for a few seconds after SIGTERM so the endpoints controller can deregister the pod
+# before the JVM stops — combined with graceful shutdown this gives zero-downtime rollouts.
+lifecycle:
+  preStopSleepSeconds: 5
+terminationGracePeriodSeconds: 40
+
+# Prometheus pod-annotation scraping against the management port.
+metrics:
+  scrapeAnnotations: true
+  path: /actuator/prometheus
+
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 1
+
+# Off by default: kind's default CNI does not enforce NetworkPolicy, so it would be a no-op locally.
+# The prod overlay enables it (assumes a policy-enforcing CNI such as Calico/Cilium).
+networkPolicy:
+  enabled: false
+  # Namespace the ingress controller runs in (allowed to reach the http port).
+  ingressNamespace: ingress-nginx
+  # Namespace Prometheus runs in (allowed to scrape the management port).
+  monitoringNamespace: monitoring
+
+# Spread replicas across nodes so losing one node can't take the service down. This is a flag (not a
+# raw affinity block) because the rule has to reference the chart's real selector labels, which a
+# values file can't template.
+podAntiAffinity:
+  enabled: false
+  # "soft" (preferred) or "hard" (required)
+  type: soft
+
+podAnnotations: {}
+nodeSelector: {}
+tolerations: []
+# Full custom affinity; takes precedence over podAntiAffinity above when set.
+affinity: {}

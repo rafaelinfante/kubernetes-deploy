@@ -1,0 +1,30 @@
+# Development overlay: a single replica, no autoscaling, relaxed budgets — fast iteration on kind.
+replicaCount: 1
+
+image:
+  pullPolicy: IfNotPresent
+
+ingress:
+  host: store-api.localtest.me
+
+config:
+  greeting: "Hello from store-api (dev)"
+  region: "dev"
+  reportsEnabled: true
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 256Mi
+  limits:
+    memory: 256Mi
+
+autoscaling:
+  enabled: false
+
+# A PDB with minAvailable 1 over a single replica would block every voluntary eviction, so disable it.
+podDisruptionBudget:
+  enabled: false
+
+networkPolicy:
+  enabled: false

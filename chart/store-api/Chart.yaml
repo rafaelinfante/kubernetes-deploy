@@ -1,0 +1,21 @@
+apiVersion: v2
+name: store-api
+description: A cloud-native Spring Boot service with probes, autoscaling, config/secrets and an ingress
+type: application
+# Chart version (SemVer) — bump on every chart change.
+version: 0.1.0
+# The store-api image version this chart deploys by default.
+appVersion: "1.0.0"
+# The native preStop sleep handler used for graceful shutdown is GA in Kubernetes 1.32.
+kubeVersion: ">=1.32.0-0"
+home: https://github.com/rafaelinfante/kubernetes-deploy
+sources:
+  - https://github.com/rafaelinfante/kubernetes-deploy
+maintainers:
+  - name: Rafael Infante
+    email: matos.rafael@gmail.com
+keywords:
+  - spring-boot
+  - kubernetes
+  - helm
+  - autoscaling

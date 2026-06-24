@@ -1,0 +1,16 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "store-api.fullname" . }}
+  labels:
+    {{- include "store-api.labels" . | nindent 4 }}
+spec:
+  type: {{ .Values.service.type }}
+  selector:
+    {{- include "store-api.selectorLabels" . | nindent 4 }}
+  ports:
+    # Only the application port is exposed; the management port stays pod-internal.
+    - name: http
+      port: {{ .Values.service.port }}
+      targetPort: http
+      protocol: TCP

@@ -1,0 +1,35 @@
+# Build output
+target/
+build/
+*.jar
+!.mvn/wrapper/maven-wrapper.jar
+
+# Maven
+.mvn/timing.properties
+.mvn/wrapper/maven-wrapper.properties.bak
+
+# IDE / editors
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+.settings/
+.project
+.classpath
+*.swp
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Local env / secrets — never commit real values
+.env
+*.local.env
+kubeconfig
+*.kubeconfig
+
+# Helm
+chart/**/charts/
+chart/**/*.tgz
