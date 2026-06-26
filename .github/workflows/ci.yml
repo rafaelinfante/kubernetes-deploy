@@ -1,0 +1,141 @@
+name: CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  app:
+    name: Build & test (store-api)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      - name: Build and test
+        working-directory: store-api
+        run: ./mvnw -B -ntp verify
+
+  chart:
+    name: Lint & validate manifests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: azure/setup-helm@v5
+        with:
+          version: v4.2.2
+      - name: helm lint
+        run: |
+          helm lint chart/store-api --strict
+          helm lint chart/store-api -f chart/store-api/values-prod.yaml --strict
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: helm/chart-testing-action@v2
+        with:
+          version: v3.14.0
+      - name: ct lint
+        run: ct lint --config .github/ct.yaml --all
+      - name: Install kubeconform
+        run: |
+          curl -fsSL https://github.com/yannh/kubeconform/releases/download/v0.8.0/kubeconform-linux-amd64.tar.gz \
+            | sudo tar -xz -C /usr/local/bin kubeconform
+      - name: kubeconform (helm renders)
+        run: |
+          helm template store-api chart/store-api \
+            | kubeconform -strict -summary -kubernetes-version 1.36.0
+          helm template store-api chart/store-api -f chart/store-api/values-prod.yaml \
+            | kubeconform -strict -summary -kubernetes-version 1.36.0
+      - name: kustomize build + validate
+        run: |
+          kubectl kustomize deploy/kustomize/overlays/dev \
+            | kubeconform -strict -summary -kubernetes-version 1.36.0
+          kubectl kustomize deploy/kustomize/overlays/prod \
+            | kubeconform -strict -summary -kubernetes-version 1.36.0
+
+  e2e:
+    name: Smoke test on kind
+    runs-on: ubuntu-latest
+    needs: [app, chart]
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build image
+        run: docker build -t store-api:ci store-api
+      - uses: helm/kind-action@v1
+        with:
+          version: v0.32.0
+          cluster_name: store-api
+          config: deploy/kind/kind-config.yaml
+      - name: Load image into kind
+        run: kind load docker-image store-api:ci --name store-api
+      - name: Install cluster add-ons
+        run: ./scripts/install-addons.sh
+      - name: Deploy (dev overlay)
+        run: |
+          helm upgrade --install store-api chart/store-api \
+            --namespace store-api --create-namespace \
+            -f chart/store-api/values-dev.yaml \
+            --set image.repository=store-api --set image.tag=ci \
+            --wait --timeout 180s
+      - name: Smoke test through the ingress
+        run: |
+          kubectl -n store-api rollout status deploy/store-api --timeout=120s
+          # Give the ingress a moment to wire up the route before asserting.
+          for i in $(seq 1 30); do
+            if curl -fsS http://store-api.localtest.me/api/products | grep -q '"sku"'; then ok=1; break; fi
+            sleep 2
+          done
+          [ "${ok:-}" = 1 ] || { echo "service not reachable through ingress"; exit 1; }
+          curl -fsS http://store-api.localtest.me/api/info | grep -q '"app":"store-api"'
+      - name: helm test
+        run: helm test store-api -n store-api
+      - name: Dump diagnostics on failure
+        if: failure()
+        run: |
+          kubectl -n store-api get all
+          kubectl -n store-api describe pods
+          kubectl -n store-api logs -l app.kubernetes.io/name=store-api --tail=200 || true
+
+  image:
+    name: Build & push image
+    runs-on: ubuntu-latest
+    needs: [app, chart, e2e]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-qemu-action@v4
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/metadata-action@v6
+        id: meta
+        with:
+          images: ghcr.io/${{ github.repository_owner }}/store-api
+          tags: |
+            type=sha,format=long
+            type=ref,event=branch
+            type=semver,pattern={{version}}
+      - uses: docker/build-push-action@v7
+        with:
+          context: store-api
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

@@ -1,0 +1,21 @@
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+nodes:
+  - role: control-plane
+    # Pinned by digest, as kind requires, to guarantee the image built for kind v0.32.0 (k8s 1.36.1).
+    image: kindest/node:v1.36.1@sha256:3489c7674813ba5d8b1a9977baea8a6e553784dab7b84759d1014dbd78f7ebd5
+    kubeadmConfigPatches:
+      - |
+        kind: InitConfiguration
+        nodeRegistration:
+          kubeletExtraArgs:
+            # The nodeSelector the ingress-nginx kind manifest targets.
+            node-labels: "ingress-ready=true"
+    extraPortMappings:
+      # Forward host 80/443 into the node so the ingress is reachable at http://*.localtest.me.
+      - containerPort: 80
+        hostPort: 80
+        protocol: TCP
+      - containerPort: 443
+        hostPort: 443
+        protocol: TCP
