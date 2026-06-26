@@ -1,0 +1,19 @@
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: store-api
+  namespace: argocd
+spec:
+  description: store-api delivery
+  sourceRepos:
+    - https://github.com/rafaelinfante/kubernetes-deploy.git
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: store-api-*
+  # This project may create namespaces but is otherwise scoped to its own namespaces.
+  clusterResourceWhitelist:
+    - group: ""
+      kind: Namespace
+  namespaceResourceWhitelist:
+    - group: "*"
+      kind: "*"

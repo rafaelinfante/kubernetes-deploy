@@ -1,0 +1,19 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: store-api
+  labels:
+    app.kubernetes.io/name: store-api
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: store-api.localtest.me
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: store-api
+                port:
+                  number: 80

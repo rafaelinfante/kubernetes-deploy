@@ -1,0 +1,31 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - serviceaccount.yaml
+  - deployment.yaml
+  - service.yaml
+  - ingress.yaml
+
+# kustomize appends a content-hash suffix to these names so a config/secret change rolls the pods
+# automatically, rewriting the references in the Deployment to match. (The Helm chart does the same
+# with a checksum annotation.)
+configMapGenerator:
+  - name: store-api-config
+    literals:
+      - STORE_GREETING=Hello from store-api on Kubernetes
+      - STORE_REGION=local
+      - STORE_FEATURES_REPORTS_ENABLED=true
+
+secretGenerator:
+  - name: store-api-secret
+    literals:
+      - STORE_API_TOKEN=local-dev-token
+
+images:
+  - name: store-api
+    newTag: "1.0.0"
+
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: kubernetes-deploy

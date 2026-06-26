@@ -1,0 +1,41 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: store-api-prod
+
+resources:
+  - ../../base
+  - hpa.yaml
+  - pdb.yaml
+
+# Re-applied here so the overlay-added HPA/PDB also carry the common label.
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: kubernetes-deploy
+
+patches:
+  # Bump CPU/memory for production.
+  - path: patch-resources.yaml
+  # The HPA owns the replica count in prod, so drop the static replicas field to stop the Deployment
+  # controller from fighting the autoscaler.
+  - target:
+      kind: Deployment
+      name: store-api
+    patch: |
+      - op: remove
+        path: /spec/replicas
+  # A real hostname in prod (the base uses a localtest.me host for kind).
+  - target:
+      kind: Ingress
+      name: store-api
+    patch: |
+      - op: replace
+        path: /spec/rules/0/host
+        value: store-api.example.com
+
+configMapGenerator:
+  - name: store-api-config
+    behavior: merge
+    literals:
+      - STORE_GREETING=Welcome to store-api
+      - STORE_REGION=eu-west-1
