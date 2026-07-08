@@ -37,7 +37,7 @@ jobs:
         run: |
           helm lint chart/store-api --strict
           helm lint chart/store-api -f chart/store-api/values-prod.yaml --strict
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.13"
       - uses: helm/chart-testing-action@v2
