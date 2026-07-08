@@ -2,7 +2,7 @@
 
 # Build stage: compile, then unpack the layered jar so dependencies (which rarely change) land in
 # a separate image layer from application code (which changes often) for fast incremental rebuilds.
-FROM eclipse-temurin:21.0.8_9-jdk-noble AS builder
+FROM eclipse-temurin:24.0.2_12-jdk-noble AS builder
 WORKDIR /build
 COPY .mvn/ .mvn/
 COPY mvnw pom.xml ./
@@ -12,7 +12,7 @@ RUN java -Djarmode=tools -jar target/store-api-*.jar extract --layers --destinat
     && mv extracted/application/*.jar extracted/application/application.jar
 
 # Runtime stage: JRE only, runs as an unprivileged user, no build tooling left behind.
-FROM eclipse-temurin:21.0.8_9-jre-noble AS runtime
+FROM eclipse-temurin:24.0.2_12-jre-noble AS runtime
 LABEL org.opencontainers.image.title="store-api" \
       org.opencontainers.image.description="Cloud-native sample service for the kubernetes-deploy project" \
       org.opencontainers.image.source="https://github.com/rafaelinfante/kubernetes-deploy" \
